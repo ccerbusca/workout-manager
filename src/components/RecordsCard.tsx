@@ -55,7 +55,7 @@ export function RecordsCard(props: { exerciseId: string; unit: LoadType; reloadK
 
       <RecordRow
         label={bodyweight ? 'Best set' : level ? 'Highest level' : 'Heaviest'}
-        value={`${formatLoad(rec.heaviest.value, props.unit)} × ${rec.heaviest.reps}`}
+        value={`${formatLoad(rec.heaviest.value, props.unit)} × ${rec.heaviest.reps}${rec.heaviest.perSide ? '/side' : ''}`}
         date={rec.heaviest.startedAt}
         onPress={() => open(rec.heaviest)}
       />

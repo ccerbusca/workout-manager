@@ -22,9 +22,9 @@ import { radius, space, useTheme } from '../../src/theme';
 type Metric = 'e1rm' | 'top' | 'volume' | 'reps' | 'maxReps';
 
 const WEIGHT_METRICS: { key: Metric; label: string; unit: string; help: string }[] = [
-  { key: 'e1rm', label: 'Est. 1RM', unit: 'kg', help: 'Estimated one-rep max from your best set (Epley formula).' },
-  { key: 'top', label: 'Top weight', unit: 'kg', help: 'Heaviest weight lifted for this exercise in the session.' },
-  { key: 'volume', label: 'Volume', unit: 'kg', help: 'Total weight × reps across all sets in the session.' },
+  { key: 'e1rm', label: 'Est. 1RM', unit: 'kg', help: 'Estimated one-rep max from your best set (Epley formula), on the total: bar + both sides, both dumbbells.' },
+  { key: 'top', label: 'Top weight', unit: 'kg', help: 'Heaviest total lifted in the session (bar + both sides, both dumbbells).' },
+  { key: 'volume', label: 'Volume', unit: 'kg', help: 'Total weight × reps across all sets in the session (both sides of one-side-at-a-time sets).' },
 ];
 
 const LEVEL_METRICS: typeof WEIGHT_METRICS = [

@@ -84,23 +84,6 @@ export function formatAgo(ms: number, now = Date.now()): string {
   return plural(Math.round(days / 365), 'year');
 }
 
-/**
- * One-line summary of a past session for an exercise:
- * "26 Jun · 3 sets · best 16 kg × 6 reps", or "4 Jun · 1 set · level 3 × 6 reps".
- * "Best" is the heaviest set (most reps on a tie), preferring sets in `unit` if there are any.
- */
-export function formatSessionSummary(
-  startedAt: number,
-  sets: { weight: number; reps: number; load_type: LoadType }[],
-  unit: LoadType,
-): string {
-  const pool = sets.some((s) => s.load_type === unit) ? sets.filter((s) => s.load_type === unit) : sets;
-  const best = pool.reduce((a, b) => (b.weight > a.weight || (b.weight === a.weight && b.reps > a.reps) ? b : a), pool[0]);
-  const count = `${sets.length} set${sets.length === 1 ? '' : 's'}`;
-  const top = best ? `${sets.length > 1 ? 'best ' : ''}${formatLoad(best.weight, best.load_type)} × ${best.reps} rep${best.reps === 1 ? '' : 's'}` : '';
-  return [formatDayMonth(startedAt), count, top].filter(Boolean).join(' · ');
-}
-
 /** First line of a note for list previews ("📝 Felt strong, left…"), or null if there's no note. */
 export function notePreview(notes: string | null | undefined, max = 60): string | null {
   const text = notes?.trim();

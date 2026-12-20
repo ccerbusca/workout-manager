@@ -8,13 +8,15 @@ import {
   createExercise,
   createMuscleGroup,
   deleteExercise,
+  exerciseHasSets,
   getExerciseMuscleGroupIds,
   listExerciseMuscleGroupLinks,
   listExercises,
   listMuscleGroups,
   updateExercise,
 } from '../../src/db/repo';
-import type { Exercise, MuscleGroup } from '../../src/db/types';
+import type { Exercise, ExerciseSetup, MuscleGroup } from '../../src/db/types';
+import { EquipmentFields } from '../../src/components/EquipmentFields';
 import { Collapsible, ExpandChevron } from '../../src/components/Collapsible';
 import { ExerciseDetails } from '../../src/components/ExerciseDetails';
 import { MuscleGroupSelect } from '../../src/components/MuscleGroupSelect';
@@ -24,6 +26,7 @@ import { KeyboardScrollView } from '../../src/components/KeyboardScrollView';
 import { prefs } from '../../src/lib/prefs';
 
 const OTHER = 'Other';
+const EMPTY_SETUP: ExerciseSetup = { equipment: null, unilateral: 0, bar_weight: null };
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
 
 /*
@@ -203,16 +206,21 @@ function AddExerciseCard(props: {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [setup, setSetup] = useState<ExerciseSetup>(EMPTY_SETUP);
+  // Bumped on close so the equipment fields (which keep their own bar weight text) start fresh
+  const [formKey, setFormKey] = useState(0);
 
   const close = () => {
     setOpen(false);
     setName('');
     setGroupIds([]);
+    setSetup(EMPTY_SETUP);
+    setFormKey((k) => k + 1);
   };
 
   const add = async () => {
     if (!name.trim()) return;
-    await createExercise(db, name, groupIds);
+    await createExercise(db, name, groupIds, setup);
     close();
     props.onAdded();
   };
@@ -233,6 +241,7 @@ function AddExerciseCard(props: {
           <View style={{ height: 1, backgroundColor: colors.border, marginBottom: space.xs }} />
           <Field placeholder="Name, e.g. Hip Thrusts" value={name} onChangeText={setName} />
           <MuscleGroupSelect options={props.muscleGroups} selected={groupIds} onChange={setGroupIds} onCreate={props.onCreateGroup} />
+          <EquipmentFields key={formKey} value={setup} onChange={setSetup} />
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Button title="Add" onPress={add} disabled={!name.trim()} style={{ flex: 1 }} />
             <Button title="Cancel" variant="secondary" onPress={close} style={{ flex: 1 }} />
@@ -269,6 +278,8 @@ const ExerciseCard = memo(function ExerciseCard(props: {
   const db = useSQLiteContext();
   const [editName, setEditName] = useState('');
   const [editGroupIds, setEditGroupIds] = useState<string[]>([]);
+  const [editSetup, setEditSetup] = useState<ExerciseSetup>(EMPTY_SETUP);
+  const [editKey, setEditKey] = useState(0);
   const active = expanded || editing;
 
   const startEdit = async () => {
@@ -276,15 +287,38 @@ const ExerciseCard = memo(function ExerciseCard(props: {
     const ids = await getExerciseMuscleGroupIds(db, e.id);
     setEditName(e.name);
     setEditGroupIds(ids);
+    setEditSetup({ equipment: e.equipment, unilateral: e.unilateral, bar_weight: e.bar_weight });
+    setEditKey((k) => k + 1);
     props.onStartEdit(cardKey);
   };
 
   const save = async () => {
     if (!editName.trim()) return;
-    await updateExercise(db, e.id, editName, editGroupIds);
-    // The exercise may now be listed under other groups; keep it open under the first of them
-    const names = props.muscleGroups.filter((g) => editGroupIds.includes(g.id)).map((g) => g.name).sort(byName);
-    props.onSaved(`${names[0] ?? OTHER}|${e.id}`);
+    const commit = async (applyToLoggedSets: boolean) => {
+      await updateExercise(db, e.id, editName, editGroupIds, editSetup, applyToLoggedSets);
+      // The exercise may now be listed under other groups; keep it open under the first of them
+      const names = props.muscleGroups.filter((g) => editGroupIds.includes(g.id)).map((g) => g.name).sort(byName);
+      props.onSaved(`${names[0] ?? OTHER}|${e.id}`);
+    };
+    // Logged sets keep the setup they were done with, unless the user says this fixes them too
+    // (e.g. history imported before equipment existed, or a wrong bar weight)
+    const changed =
+      editSetup.equipment !== e.equipment ||
+      !!editSetup.unilateral !== !!e.unilateral ||
+      (editSetup.equipment === 'barbell' && (editSetup.bar_weight ?? null) !== (e.bar_weight ?? null));
+    if (changed && (await exerciseHasSets(db, e.id))) {
+      Dialog.alert(
+        'Apply to logged sets too?',
+        'Sets you already logged keep the setup they were done with, so their totals and records stay as they were. Apply the new setup to them as well if they were done the same way (for example, imported history).',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Only new sets', onPress: () => commit(false) },
+          { text: 'All sets', onPress: () => commit(true) },
+        ],
+      );
+      return;
+    }
+    await commit(false);
   };
 
   return (
@@ -316,6 +350,7 @@ const ExerciseCard = memo(function ExerciseCard(props: {
             onChange={setEditGroupIds}
             onCreate={props.onCreateGroup}
           />
+          <EquipmentFields key={editKey} value={editSetup} onChange={setEditSetup} />
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Button title="Save" onPress={save} style={{ flex: 1 }} />
             <Button title="Cancel" variant="secondary" onPress={props.onCancelEdit} style={{ flex: 1 }} />

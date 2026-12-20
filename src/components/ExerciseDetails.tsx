@@ -4,7 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
 import { listExerciseSetHistory, listRoutineNamesForExercise } from '../db/repo';
 import type { Exercise, SetHistoryRow } from '../db/types';
-import { formatAgo, formatDayMonth, formatLoad } from '../lib/format';
+import { formatAgo, formatDayMonth, formatLoad, formatWeight } from '../lib/format';
+import { equipmentLabel, formatSet } from '../lib/load';
 import { summarizeRecords } from '../lib/records';
 import { radius, space, useTheme } from '../theme';
 import { Button } from './ui';
@@ -16,7 +17,8 @@ type IconName = React.ComponentProps<typeof Ionicons>['name'];
  * - muscle groups as tinted chips, routines as outlined chips;
  * - the last session set by set ("100 kg × 10", "level 7 × 12"), which is what you want to know before
  *   doing it again;
- * - the best set (trophy) and how many workouts it's been in;
+ * - the equipment ("Barbell · 20 kg bar · one side at a time");
+ * - the best set (trophy, as a total) and how many workouts it's been in;
  * - Edit and See progress.
  * Loads its own data when it mounts, i.e. when the card is expanded, and renders nothing until
  * it's there, so the Collapsible around it opens straight to the final height.
@@ -53,6 +55,13 @@ export function ExerciseDetails(props: {
   const best = summarizeRecords(history, bestUnit).heaviest;
 
   const chip = { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.lg } as const;
+  const setupText = [
+    equipmentLabel(e.equipment) ?? 'Equipment not set',
+    e.equipment === 'barbell' && e.bar_weight != null ? `${formatWeight(e.bar_weight)} kg bar` : null,
+    e.unilateral ? 'one side at a time' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <View style={{ gap: space.md, paddingTop: space.md }}>
@@ -88,7 +97,7 @@ export function ExerciseDetails(props: {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
             {lastSets.map((s) => (
               <View key={s.id} style={[chip, { backgroundColor: colors.surfaceAlt }]}>
-                <Text style={[font.body, { fontVariant: ['tabular-nums'] }]}>{formatLoad(s.weight, s.load_type)} × {s.reps}</Text>
+                <Text style={[font.body, { fontVariant: ['tabular-nums'] }]}>{formatSet(s)}</Text>
               </View>
             ))}
           </View>
@@ -96,9 +105,12 @@ export function ExerciseDetails(props: {
       ) : null}
 
       <View style={{ gap: space.xs }}>
+        <InfoRow icon="barbell-outline">{setupText}</InfoRow>
         {best ? (
           <InfoRow icon="trophy-outline">
-            {formatLoad(best.value, bestUnit)} × {best.reps} · {formatDayMonth(best.startedAt)}
+            {/* A total: bar + both sides, both dumbbells */}
+            {formatLoad(best.value, bestUnit)} × {best.reps}
+            {best.perSide ? '/side' : ''} · {formatDayMonth(best.startedAt)}
           </InfoRow>
         ) : null}
         <InfoRow icon="calendar-outline">

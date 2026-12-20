@@ -1,4 +1,5 @@
-import type { BackupExercise, BackupFile, BackupRoutine, BackupSet, BackupWorkout, LoadType } from '../db/types';
+import type { BackupExercise, BackupFile, BackupRoutine, BackupSet, BackupWorkout, Equipment, LoadType } from '../db/types';
+import { EQUIPMENT } from './load';
 
 /*
  * Pure helpers for the JSON backup format (see BackupFile in db/types.ts).
@@ -44,6 +45,14 @@ export function parseBackup(json: unknown): BackupFile {
   const num = (v: unknown, path: string) => (typeof v === 'number' && Number.isFinite(v) ? v : fail(path, 'expected a number'));
   const loadType = (v: unknown, path: string): LoadType | undefined =>
     v == null ? undefined : v === 'weight' || v === 'level' || v === 'bodyweight' ? v : fail(path, "expected 'weight', 'level' or 'bodyweight'");
+  /** undefined = absent (use the default), null = explicitly none. */
+  const equipment = (v: unknown, path: string): Equipment | null | undefined =>
+    v === undefined ? undefined
+    : v === null ? null
+    : EQUIPMENT.some((x) => x.value === v) ? (v as Equipment)
+    : fail(path, `expected one of ${EQUIPMENT.map((x) => `'${x.value}'`).join(', ')}`);
+  const optNum = (v: unknown, path: string) => (v === undefined ? undefined : v === null ? null : num(v, path));
+  const optBool = (v: unknown, path: string) => (v === undefined ? undefined : typeof v === 'boolean' ? v : fail(path, 'expected true or false'));
   const date = (v: unknown, path: string) => {
     const s = str(v, path);
     if (fromLocalIso(s) == null) fail(path, `not a date: "${s}" (use YYYY-MM-DDTHH:mm)`);
@@ -61,6 +70,9 @@ export function parseBackup(json: unknown): BackupFile {
       id: optStr(e.id, `${p}.id`),
       name: str(e.name, `${p}.name`).trim(),
       loadType: loadType(e.loadType, `${p}.loadType`),
+      equipment: equipment(e.equipment, `${p}.equipment`) ?? undefined,
+      unilateral: optBool(e.unilateral, `${p}.unilateral`),
+      barWeight: optNum(e.barWeight, `${p}.barWeight`) ?? undefined,
       muscleGroups: arr(e.muscleGroups ?? [], `${p}.muscleGroups`).map((g, j) => str(g, `${p}.muscleGroups[${j}]`).trim()),
       deleted: e.deleted === true,
     };
@@ -113,7 +125,15 @@ export function parseBackup(json: unknown): BackupFile {
             // Negative weight = machine assistance, only meaningful on a bodyweight set
             if (weight < 0 && setUnit !== 'bodyweight') fail(`${sp}.weight`, 'must be 0 or more (negative only on bodyweight sets)');
             if (reps < 1) fail(`${sp}.reps`, 'must be at least 1');
-            return { id: optStr(so.id, `${sp}.id`), weight, reps: Math.round(reps), loadType: setUnit };
+            return {
+              id: optStr(so.id, `${sp}.id`),
+              weight,
+              reps: Math.round(reps),
+              loadType: setUnit,
+              equipment: equipment(so.equipment, `${sp}.equipment`),
+              barWeight: optNum(so.barWeight, `${sp}.barWeight`),
+              perSide: optBool(so.perSide, `${sp}.perSide`),
+            };
           }),
         };
       }),

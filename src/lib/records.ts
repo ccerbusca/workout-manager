@@ -2,10 +2,14 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { listExerciseSetHistory, listExercisesInWorkouts } from '../db/repo';
 import type { LoadType, SetHistoryRow } from '../db/types';
 import { formatLoad, formatWeight } from './format';
+import { setLoad } from './load';
 
 /*
  * Personal records, worked out from an exercise's set history (no stored state, so editing or
  * deleting sets, or back-filling past workouts, can never leave stale records).
+ *
+ * Loads are TOTALS (lib/load.ts setLoad: bar + both sides, both dumbbells), so records stay
+ * comparable whatever was typed. Reps are per side for one-side-at-a-time sets.
  *
  * A set is a record when it beats every EARLIER set of the same exercise in the same unit
  * (kg, levels and bodyweight are never compared). "Earlier" = earlier workout, or earlier in the same workout.
@@ -52,19 +56,20 @@ export function findRecords(history: SetHistoryRow[]): Map<string, PrHit[]> {
     if (prior.length > 0 && s.workout_id !== firstWorkout[unit]) {
       const hits: PrHit[] = [];
 
-      const maxWeight = Math.max(...prior.map((p) => p.weight));
-      if (s.weight > maxWeight + EPS) hits.push({ kind: 'weight', unit, value: s.weight, previous: maxWeight });
+      const load = setLoad(s);
+      const maxWeight = Math.max(...prior.map(setLoad));
+      if (load > maxWeight + EPS) hits.push({ kind: 'weight', unit, value: load, previous: maxWeight });
 
       if (unit === 'weight') {
-        const maxE = Math.max(...prior.map((p) => e1rm(p.weight, p.reps)));
-        const mine = e1rm(s.weight, s.reps);
+        const maxE = Math.max(...prior.map((p) => e1rm(setLoad(p), p.reps)));
+        const mine = e1rm(load, s.reps);
         if (mine > maxE + EPS) hits.push({ kind: 'e1rm', unit, value: mine, previous: maxE });
       }
 
-      const heavierOrEqual = prior.filter((p) => p.weight >= s.weight - EPS);
+      const heavierOrEqual = prior.filter((p) => setLoad(p) >= load - EPS);
       if (heavierOrEqual.length > 0) {
         const maxReps = Math.max(...heavierOrEqual.map((p) => p.reps));
-        if (s.reps > maxReps) hits.push({ kind: 'reps', unit, value: s.reps, previous: maxReps, at: s.weight });
+        if (s.reps > maxReps) hits.push({ kind: 'reps', unit, value: s.reps, previous: maxReps, at: load });
       }
 
       if (hits.length) out.set(s.id, hits);
@@ -112,8 +117,11 @@ export function describeHit(h: PrHit): string {
 export const REP_COLUMNS = [1, 3, 5, 8, 10, 12];
 
 export interface RecordEntry {
+  /** A total load (or reps, for mostReps). */
   value: number;
   reps: number;
+  /** The set's reps were per side. */
+  perSide: boolean;
   workoutId: string;
   startedAt: number;
 }
@@ -138,6 +146,7 @@ export function summarizeRecords(history: SetHistoryRow[], unit: LoadType): Exer
   const entry = (s: SetHistoryRow, value: number): RecordEntry => ({
     value,
     reps: s.reps,
+    perSide: !!s.per_side,
     workoutId: s.workout_id,
     startedAt: s.started_at,
   });
@@ -147,15 +156,16 @@ export function summarizeRecords(history: SetHistoryRow[], unit: LoadType): Exer
   const repMax = REP_COLUMNS.map((reps) => ({ reps, best: null as RecordEntry | null }));
 
   for (const s of sets) {
-    const tieOnMoreReps = unit === 'bodyweight' && heaviest && Math.abs(s.weight - heaviest.value) < EPS && s.reps > heaviest.reps;
-    if (!heaviest || s.weight > heaviest.value + EPS || tieOnMoreReps) heaviest = entry(s, s.weight);
+    const load = setLoad(s);
+    const tieOnMoreReps = unit === 'bodyweight' && heaviest && Math.abs(load - heaviest.value) < EPS && s.reps > heaviest.reps;
+    if (!heaviest || load > heaviest.value + EPS || tieOnMoreReps) heaviest = entry(s, load);
     if (unit === 'weight') {
-      const e = e1rm(s.weight, s.reps);
+      const e = e1rm(load, s.reps);
       if (!bestE1rm || e > bestE1rm.value + EPS) bestE1rm = entry(s, e);
     }
     if (!mostReps || s.reps > mostReps.value) mostReps = entry(s, s.reps);
     for (const col of repMax) {
-      if (s.reps >= col.reps && (!col.best || s.weight > col.best.value + EPS)) col.best = entry(s, s.weight);
+      if (s.reps >= col.reps && (!col.best || load > col.best.value + EPS)) col.best = entry(s, load);
     }
   }
   return { heaviest, bestE1rm, mostReps, repMax };

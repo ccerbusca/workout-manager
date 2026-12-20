@@ -264,6 +264,19 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE workout_exercises ADD COLUMN finished_at INTEGER;
   `,
+
+  // v10 — exercises say what they're done with (barbell, dumbbells, machine…), whether reps are per
+  //       side, and the bar weight, which together say what the typed weight means (lib/load.ts).
+  //       Sets copy these when logged, so changing an exercise later doesn't rewrite old totals.
+  //       Everything existing gets NULL / 0 = "as typed", so no total, volume or record changes.
+  `
+  ALTER TABLE exercises ADD COLUMN equipment TEXT;
+  ALTER TABLE exercises ADD COLUMN unilateral INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE exercises ADD COLUMN bar_weight REAL;
+  ALTER TABLE workout_sets ADD COLUMN equipment TEXT;
+  ALTER TABLE workout_sets ADD COLUMN bar_weight REAL;
+  ALTER TABLE workout_sets ADD COLUMN per_side INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

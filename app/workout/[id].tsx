@@ -28,10 +28,10 @@ import {
   formatDate,
   formatDuration,
   formatLoad,
-  formatSessionSummary,
   formatTime,
   formatVolume,
 } from '../../src/lib/format';
+import { formatSessionSummary, formatSet, formatTotal, unitOptions } from '../../src/lib/load';
 import { prefs } from '../../src/lib/prefs';
 import { radius, space, useTheme } from '../../src/theme';
 import { KeyboardScrollView } from '../../src/components/KeyboardScrollView';
@@ -343,7 +343,10 @@ function ExerciseCard(props: { row: OverviewRow; finished: boolean; onOpen: () =
         <Text style={[font.dim, { flex: 1, fontSize: 13 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
           {e.last?.sets.length ? `Last: ${formatSessionSummary(e.last.started_at, e.last.sets, e.load_type)}` : 'First time'}
         </Text>
-        <UnitToggle value={e.load_type} onChange={props.onUnit} />
+        {/* The equipment decides the unit; only machines (and exercises without equipment) can switch */}
+        {unitOptions(e.equipment).length > 1 ? (
+          <UnitToggle value={e.load_type} options={unitOptions(e.equipment)} onChange={props.onUnit} />
+        ) : null}
         <Text style={{ color: colors.textFaint, fontSize: 22, marginTop: -2 }}>›</Text>
       </View>
     </Pressable>
@@ -368,13 +371,10 @@ function FinishedDivider({ count }: { count: number }) {
 }
 
 /** Compact KG | LVL | BW switch for an exercise row. Sets keep the unit they were logged in. */
-function UnitToggle(props: { value: LoadType; onChange: (v: LoadType) => void }) {
+function UnitToggle(props: { value: LoadType; options: LoadType[]; onChange: (v: LoadType) => void }) {
   const { colors } = useTheme();
-  const options: { value: LoadType; label: string }[] = [
-    { value: 'weight', label: 'KG' },
-    { value: 'level', label: 'LVL' },
-    { value: 'bodyweight', label: 'BW' },
-  ];
+  const LABEL: Record<LoadType, string> = { weight: 'KG', level: 'LVL', bodyweight: 'BW' };
+  const options = props.options.map((value) => ({ value, label: LABEL[value] }));
   return (
     <View
       style={{
@@ -485,7 +485,8 @@ function WorkoutSummaryView({ workout, onEdit }: { workout: Workout; onEdit: () 
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <Text style={[font.dim, { width: 56 }]}>Set {s.set_index}</Text>
                       <Text style={[font.body, { flex: 1, fontVariant: ['tabular-nums'] }]}>
-                        {formatLoad(s.weight, s.load_type)} × {s.reps}
+                        {formatSet(s)}
+                        {formatTotal(s) ? `  = ${formatTotal(s)}` : ''}
                       </Text>
                       {hits ? <Text style={{ color: colors.accent, fontWeight: '800', fontSize: 12 }}>🏆 PR</Text> : null}
                     </View>

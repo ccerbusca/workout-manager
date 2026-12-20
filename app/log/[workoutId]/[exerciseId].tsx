@@ -14,7 +14,8 @@ import {
   previousSets,
   updateSet,
 } from '../../../src/db/repo';
-import type { LoadType, SetHistoryRow, Workout, WorkoutSet } from '../../../src/db/types';
+import type { ExerciseSetup, LoadType, SetHistoryRow, Workout, WorkoutSet } from '../../../src/db/types';
+import { formatSet, formatTotal, formatTyped, hasTotal, setLoad } from '../../../src/lib/load';
 import { Dialog } from '../../../src/components/Dialog';
 import { RestTimerCard } from '../../../src/components/RestTimer';
 import { Button, Card, Empty, Loading, SectionTitle, Stepper } from '../../../src/components/ui';
@@ -37,7 +38,7 @@ export default function ExerciseLogScreen() {
   const rest = useRestTimer();
   const { workoutId, exerciseId } = useLocalSearchParams<{ workoutId: string; exerciseId: string }>();
   const [workout, setWorkout] = useState<Workout | null>(null);
-  const [exercise, setExercise] = useState<{ name: string; load_type: LoadType } | null>(null);
+  const [exercise, setExercise] = useState<({ name: string; load_type: LoadType } & ExerciseSetup) | null>(null);
   const [sets, setSets] = useState<WorkoutSet[]>([]);
   const [prev, setPrev] = useState<{ started_at: number; sets: WorkoutSet[] } | null>(null);
   const [weight, setWeight] = useState('');
@@ -72,6 +73,18 @@ export default function ExerciseLogScreen() {
 
   const loadType: LoadType = exercise?.load_type ?? 'weight';
   const isFinished = workout?.ended_at != null;
+
+  // What the typed weight adds up to, for barbells (bar + both sides) and dumbbell pairs
+  const typed = parseNumber(weight);
+  const pending =
+    exercise && typed != null
+      ? { weight: typed, load_type: loadType, equipment: exercise.equipment, bar_weight: exercise.bar_weight, per_side: exercise.unilateral }
+      : null;
+  const totalPreview =
+    pending && hasTotal(pending)
+      ? `= ${formatLoad(setLoad(pending), 'weight')} total` +
+        (exercise?.equipment === 'barbell' && exercise.bar_weight == null ? ' (plates only: no bar weight set)' : '')
+      : null;
   // Stepper increment learnt from recent weights (machines step 2, 2.5, 3, 7 kg…); see lib/stepSize
   const { step: weightStep, learnt: stepLearnt } = history.length
     ? inferStepFromHistory(history, loadType)
@@ -166,7 +179,7 @@ export default function ExerciseLogScreen() {
   };
 
   const onSetLongPress = (s: WorkoutSet) => {
-    Dialog.alert(`Delete set ${s.set_index}?`, `${formatLoad(s.weight, s.load_type)} × ${s.reps}`, [
+    Dialog.alert(`Delete set ${s.set_index}?`, formatSet(s), [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -221,7 +234,8 @@ export default function ExerciseLogScreen() {
                 >
                   <Text style={[font.dim, { width: 56 }]}>Set {s.set_index}</Text>
                   <Text style={[font.body, { flex: 1, fontWeight: '700', fontVariant: ['tabular-nums'] }]}>
-                    {formatLoad(s.weight, s.load_type)} × {s.reps}
+                    {formatSet(s)}
+                    {formatTotal(s) ? <Text style={[font.small, { fontWeight: '400' }]}>{`  = ${formatTotal(s)}`}</Text> : null}
                   </Text>
                   {records.has(s.id) ? (
                     <Text style={{ color: colors.accent, fontWeight: '800', fontSize: 12, marginRight: space.sm }}>🏆 PR</Text>
@@ -268,6 +282,8 @@ export default function ExerciseLogScreen() {
               label={
                 (loadType === 'level' ? 'level'
                 : loadType === 'bodyweight' ? ((parseNumber(weight) ?? 0) < 0 ? 'assist kg (−)' : 'added kg')
+                : exercise?.equipment === 'barbell' ? 'kg / side'
+                : exercise?.equipment === 'dumbbells' && !exercise.unilateral ? 'kg each'
                 : 'kg') + (stepLearnt ? ` · ±${formatWeight(weightStep)}` : '')
               }
               value={weight}
@@ -276,8 +292,9 @@ export default function ExerciseLogScreen() {
               decimal={loadType !== 'level'}
               allowNegative={loadType === 'bodyweight'}
             />
-            <Stepper label="reps" value={reps} onChange={setReps} step={1} />
+            <Stepper label={exercise?.unilateral ? 'reps / side' : 'reps'} value={reps} onChange={setReps} step={1} />
           </View>
+          {totalPreview ? <Text style={[font.small, { textAlign: 'center', marginTop: -space.xs }]}>{totalPreview}</Text> : null}
           <Button title={editingSetId ? 'Update set' : `Log set ${sets.length + 1}`} big onPress={logSet} />
         </Card>
 
@@ -299,15 +316,16 @@ export default function ExerciseLogScreen() {
 
 /**
  * Last session's sets as a table: Set | kg (or Level) | Reps. The row matching the set you're about
- * to log is highlighted so you can compare like with like. If last time mixed kg and levels, the
- * middle column shows each value with its unit.
+ * to log is highlighted so you can compare like with like. If last time mixed kg and levels, or the
+ * typed weight needs its meaning (per side, each dumbbell, bodyweight), the middle column shows it
+ * with its unit, e.g. "15 kg/side".
  */
 function LastTimeTable({ sets, nextSet }: { sets: WorkoutSet[]; nextSet: number | null }) {
   const { colors, font } = useTheme();
   const units = new Set(sets.map((s) => s.load_type));
   const single = units.size === 1 ? sets[0].load_type : null;
   // Bodyweight cells read "BW" / "BW +10 kg", so they keep the unit like a mixed session does
-  const plain = single === 'weight' || single === 'level';
+  const plain = (single === 'weight' || single === 'level') && sets.every((s) => !hasTotal(s));
   const loadHeader = single === 'level' ? 'LEVEL' : single === 'weight' ? 'KG' : 'LOAD';
   const cell = { flex: 1, textAlign: 'center' as const, fontVariant: ['tabular-nums' as const] };
 
@@ -335,9 +353,12 @@ function LastTimeTable({ sets, nextSet }: { sets: WorkoutSet[]; nextSet: number 
           >
             <Text style={[font.dim, cell, isNext && { color: colors.accent, fontWeight: '800' }]}>{i + 1}</Text>
             <Text style={[font.body, cell, { fontWeight: '700' }]}>
-              {plain ? formatWeight(s.weight) : formatLoad(s.weight, s.load_type)}
+              {plain ? formatWeight(s.weight) : formatTyped(s)}
             </Text>
-            <Text style={[font.body, cell]}>{s.reps}</Text>
+            <Text style={[font.body, cell]}>
+              {s.reps}
+              {s.per_side ? '/side' : ''}
+            </Text>
           </View>
         );
       })}

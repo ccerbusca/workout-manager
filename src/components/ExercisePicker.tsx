@@ -5,6 +5,7 @@ import { createExercise, listExerciseMuscleGroupLinks, listExercisesWithUsage } 
 import type { Exercise, ExerciseUsage } from '../db/types';
 import { groupsByExerciseId, muscleGroupFilters, searchExercises } from '../lib/exerciseSearch';
 import { formatDayMonth } from '../lib/format';
+import { equipmentLabel } from '../lib/load';
 import { radius, space, useTheme } from '../theme';
 import { FilterChip } from './FilterChip';
 import { Button } from './ui';
@@ -49,7 +50,7 @@ export function ExercisePicker(props: {
   const createAndPick = async () => {
     if (!name) return;
     const id = await createExercise(db, name, []);
-    props.onPick({ id, name, muscle_groups: null, load_type: 'weight' });
+    props.onPick({ id, name, muscle_groups: null, load_type: 'weight', equipment: null, unilateral: 0, bar_weight: null });
   };
 
   return (
@@ -96,7 +97,11 @@ export function ExercisePicker(props: {
           contentContainerStyle={{ paddingBottom: space.xl }}
           ListEmptyComponent={<Text style={[font.dim, { padding: space.lg, textAlign: 'center' }]}>No matches</Text>}
           renderItem={({ item: e }) => {
-            const unit = e.load_type === 'level' ? 'machine level' : e.load_type === 'bodyweight' ? 'bodyweight' : null;
+            // What it's done with (and levels, which matter when picking); falls back to the unit
+            const unit =
+              [equipmentLabel(e.equipment), e.load_type === 'level' ? 'levels' : null, e.unilateral ? 'one side' : null]
+                .filter(Boolean)
+                .join(', ') || (e.load_type === 'bodyweight' ? 'bodyweight' : null);
             return (
               <Pressable
                 onPress={() => props.onPick(e)}

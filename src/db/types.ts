@@ -4,7 +4,28 @@
  */
 export type LoadType = 'weight' | 'level' | 'bodyweight';
 
-export interface Exercise {
+/**
+ * What an exercise is done with, which says what the typed weight means (see lib/load.ts):
+ *  - barbell:       plates on ONE side; total = bar_weight + 2 × weight
+ *  - fixed_barbell: EZ / fixed bars, the total as typed (bar included)
+ *  - dumbbells:     one dumbbell of a pair; total = 2 × weight (1 × when one side at a time)
+ *  - dumbbell:      a single dumbbell held in both hands; total = weight
+ *  - machine:       the stack total (or a level), as typed
+ *  - bodyweight:    added kg, as for the 'bodyweight' unit
+ * null = not set yet (exercises from before v10): the weight is taken as typed.
+ */
+export type Equipment = 'barbell' | 'fixed_barbell' | 'dumbbells' | 'dumbbell' | 'machine' | 'bodyweight';
+
+/** How an exercise is done; sets copy it when logged, so changing it later doesn't rewrite history. */
+export interface ExerciseSetup {
+  equipment: Equipment | null;
+  /** 1 = one side at a time (reps are per side), 0 = both together. */
+  unilateral: number;
+  /** Empty bar weight in kg (barbell only); null = not set, the total is the plates only. */
+  bar_weight: number | null;
+}
+
+export interface Exercise extends ExerciseSetup {
   id: string;
   name: string;
   /** Display label of the exercise's muscle groups, e.g. "Chest, Shoulders"; null if none. */
@@ -61,7 +82,8 @@ export interface WorkoutSummary extends Workout {
   volume: number;
 }
 
-export interface WorkoutExercise {
+/** An exercise in a workout, with its setup (decides the unit switch and what to type). */
+export interface WorkoutExercise extends ExerciseSetup {
   id: string; // workout_exercises.id
   exercise_id: string;
   name: string;
@@ -82,7 +104,15 @@ export interface WorkoutSet {
   /** Unit this set was logged in (copied from the exercise at logging time). */
   load_type: LoadType;
   created_at: number;
+  /** The exercise's setup when this set was logged (v10); see SetSetup. */
+  equipment: Equipment | null;
+  bar_weight: number | null;
+  /** 1 = reps are per side (one side at a time). */
+  per_side: number;
 }
+
+/** The fields of a set that decide its total load and volume (lib/load.ts). */
+export type SetSetup = Pick<WorkoutSet, 'weight' | 'reps' | 'load_type' | 'equipment' | 'bar_weight' | 'per_side'>;
 
 /** One set in an exercise's history, with its workout's start time (for personal records). */
 export interface SetHistoryRow {
@@ -93,6 +123,9 @@ export interface SetHistoryRow {
   weight: number;
   reps: number;
   load_type: LoadType;
+  equipment: Equipment | null;
+  bar_weight: number | null;
+  per_side: number;
 }
 
 /** One point per workout for a given exercise — feeds the progress charts. */
@@ -127,6 +160,10 @@ export interface BackupExercise {
   name: string;
   loadType?: LoadType;
   muscleGroups?: string[];
+  /** v10 setup; absent in older backups (= not set). */
+  equipment?: Equipment;
+  unilateral?: boolean;
+  barWeight?: number;
   /** Deleted in the app but still referenced by logged sets. */
   deleted?: boolean;
 }
@@ -154,6 +191,10 @@ export interface BackupSet {
   reps: number;
   /** Defaults to the exercise's unit. */
   loadType?: LoadType;
+  /** The setup the set was logged with; each defaults to the file exercise's setup. */
+  equipment?: Equipment | null;
+  barWeight?: number | null;
+  perSide?: boolean;
 }
 
 export interface ImportResult {
