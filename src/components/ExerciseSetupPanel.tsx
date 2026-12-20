@@ -1,16 +1,14 @@
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { exerciseHasSets, setExerciseSetup } from '../db/repo';
 import type { ExerciseSetup, LoadType } from '../db/types';
 import { formatWeight } from '../lib/format';
 import { equipmentLabel, unitForEquipment, unitOptions } from '../lib/load';
-import { space, useTheme } from '../theme';
+import { space } from '../theme';
 import { Dialog } from './Dialog';
 import { EquipmentFields } from './EquipmentFields';
-import { Button, Segmented } from './ui';
-
-const UNIT_LABEL: Record<LoadType, string> = { weight: 'kg', level: 'Level', bodyweight: 'Bodyweight' };
+import { Button } from './ui';
 
 /** "Barbell · 20 kg bar · one side", "Machine / cable · levels", "Equipment not set". */
 export function setupSummary(e: ExerciseSetup & { load_type: LoadType }): string {
@@ -36,7 +34,6 @@ export function ExerciseSetupPanel(props: {
   /** Called with true after saving, false on Cancel or when nothing changed. */
   onDone: (saved: boolean) => void;
 }) {
-  const { font } = useTheme();
   const db = useSQLiteContext();
   const { exercise: e } = props;
   const [draft, setDraft] = useState<ExerciseSetup>({ equipment: e.equipment, unilateral: e.unilateral, bar_weight: e.bar_weight });
@@ -74,13 +71,8 @@ export function ExerciseSetupPanel(props: {
 
   return (
     <View style={{ gap: space.md }}>
-      <EquipmentFields value={draft} onChange={setDraft} />
-      {options.length > 1 ? (
-        <View style={{ gap: space.xs }}>
-          <Text style={font.dim}>Log unit</Text>
-          <Segmented options={options.map((u) => ({ value: u, label: UNIT_LABEL[u] }))} value={unit} onChange={setUnitChoice} />
-        </View>
-      ) : null}
+      {/* kg / level is shown among the equipment's own rows */}
+      <EquipmentFields value={draft} onChange={setDraft} unit={{ options, value: unit, onChange: setUnitChoice }} />
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button title="Save" onPress={save} style={{ flex: 1 }} />
         <Button title="Cancel" variant="secondary" onPress={() => props.onDone(false)} style={{ flex: 1 }} />

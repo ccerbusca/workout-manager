@@ -277,6 +277,11 @@ const MIGRATIONS: string[] = [
   ALTER TABLE workout_sets ADD COLUMN bar_weight REAL;
   ALTER TABLE workout_sets ADD COLUMN per_side INTEGER NOT NULL DEFAULT 0;
   `,
+  // v11 — intentionally a no-op. On 21 Dec 2026 it briefly turned "pair of dumbbells, one side at a
+  //       time" into One dumbbell and dropped one side from barbell exercises; the user reverted that
+  //       idea the same day. A dev database (Expo Go) may already be at v11, so the slot stays and the
+  //       next real migration is v12. Any rows the old v11 changed have the same totals and reps.
+  `SELECT 1;`,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

@@ -165,23 +165,28 @@ export function Stepper(props: {
   );
 }
 
-/** Two-or-more option toggle, e.g. kg vs level. */
+/** Two-or-more option toggle, e.g. kg vs level. `compact`: sized to its labels, for the right side of a row. */
 export function Segmented<T extends string>(props: {
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
+  compact?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const { colors } = useTheme();
   return (
-    <View style={styles.segment}>
+    <View style={[styles.segment, props.compact && { backgroundColor: colors.bg }]}>
       {props.options.map((o) => {
         const active = o.value === props.value;
         return (
           <Pressable
             key={o.value}
             onPress={() => props.onChange(o.value)}
-            style={[styles.segmentItem, active && { backgroundColor: colors.accent }]}
+            style={[
+              styles.segmentItem,
+              props.compact && { flex: 0, paddingVertical: 5, paddingHorizontal: 12 },
+              active && { backgroundColor: colors.accent },
+            ]}
           >
             <Text style={{ color: active ? colors.accentText : colors.textDim, fontWeight: '700' }}>{o.label}</Text>
           </Pressable>

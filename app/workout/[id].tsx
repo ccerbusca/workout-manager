@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import Sortable from 'react-native-sortables';
 import { Dialog } from '../../src/components/Dialog';
-import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
@@ -95,7 +95,6 @@ function WorkoutOverview({
 }) {
   const { colors, font } = useTheme();
   const db = useSQLiteContext();
-  const navigation = useNavigation();
   const isFinished = workout.ended_at != null;
   const [rows, setRows] = useState<OverviewRow[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -152,26 +151,30 @@ function WorkoutOverview({
     }, [load]),
   );
 
-  // Going back from a workout in progress asks first (system back, header arrow and gestures alike)
-  usePreventRemove(!isFinished && !leaving, ({ data }) => {
+  // Going back from a workout in progress asks first (system back, header arrow and gestures alike).
+  // To let the blocked back go through, use `repeat` (it lifts the guard, then re-runs the action):
+  // since SDK 58, re-dispatching `data.action` yourself is blocked again by the same guard.
+  const allowLeave = usePreventRemove(!isFinished && !leaving, ({ repeat }) => {
     Dialog.alert('Leave this workout?', 'Pause it to pick it up later from the Train tab.', [
       { text: 'Stay', style: 'cancel' },
-      { text: 'Pause', onPress: () => navigation.dispatch(data.action) },
+      {
+        text: 'Pause',
+        onPress: () => {
+          setLeaving(true);
+          repeat();
+        },
+      },
       {
         text: 'Discard',
         style: 'destructive',
         onPress: async () => {
           await deleteWorkout(db, workout.id);
-          navigation.dispatch(data.action);
+          setLeaving(true);
+          repeat();
         },
       },
     ]);
   });
-
-  // Leaving on purpose (Discard button): lift the guard first, then go back once it has re-rendered
-  useEffect(() => {
-    if (leaving) router.back();
-  }, [leaving]);
 
   const openExercise = (exerciseId: string) => router.push(`/log/${workout.id}/${exerciseId}`);
 
@@ -196,7 +199,10 @@ function WorkoutOverview({
         style: 'destructive',
         onPress: async () => {
           await deleteWorkout(db, workout.id);
+          // Lift the guard, then leave
           setLeaving(true);
+          allowLeave();
+          router.back();
         },
       },
     ]);
