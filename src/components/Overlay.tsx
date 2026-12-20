@@ -21,7 +21,7 @@ const originListeners = new Set<(o: typeof origin) => void>();
 
 export function OverlayHost() {
   const [content, setContent] = useState<React.ReactNode>(null);
-  const ref = useRef<View>(null);
+  const ref = useRef<React.ComponentRef<typeof View>>(null);
 
   useEffect(() => {
     listener = (node) => setContent(node);

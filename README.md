@@ -1,6 +1,6 @@
 # Workout Manager
 
-A personal workout log for Android (iPhone later). React Native + Expo SDK 57, TypeScript, with all data in SQLite on the phone.
+A personal workout log for Android (iPhone later). React Native + Expo SDK 58, TypeScript, with all data in SQLite on the phone.
 
 ## Running it
 

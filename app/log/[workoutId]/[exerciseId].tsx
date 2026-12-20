@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, Vibration, View } from 'react-native';
-import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
@@ -17,6 +17,8 @@ import {
 import type { ExerciseSetup, LoadType, SetHistoryRow, Workout, WorkoutSet } from '../../../src/db/types';
 import { formatSet, formatTotal, formatTyped, hasTotal, setLoad } from '../../../src/lib/load';
 import { Dialog } from '../../../src/components/Dialog';
+import { Ionicons } from '@expo/vector-icons';
+import { ExerciseSetupPanel, setupSummary } from '../../../src/components/ExerciseSetupPanel';
 import { RestTimerCard } from '../../../src/components/RestTimer';
 import { Button, Card, Empty, Loading, SectionTitle, Stepper } from '../../../src/components/ui';
 import { formatAgo, formatDate, formatLoad, formatTime, formatWeight, parseNumber } from '../../../src/lib/format';
@@ -130,6 +132,20 @@ export default function ExerciseLogScreen() {
     const current = await listSets(db, workoutId, exerciseId);
     setSets(current);
     return current;
+  };
+
+  // The cog on the weight/reps card: equipment, bar weight, one side, kg/level
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const onSettingsDone = async (saved: boolean) => {
+    setSettingsOpen(false);
+    if (!saved) return;
+    // Labels, the total line and the suggested weight depend on the setup and unit
+    const e = await getExercise(db, exerciseId);
+    if (!e) return;
+    setExercise(e);
+    const current = await refreshSets();
+    prefill(current, prev?.sets ?? [], e.load_type);
+    loadRecords();
   };
 
   const logSet = async () => {
@@ -276,7 +292,29 @@ export default function ExerciseLogScreen() {
           </Animated.View>
         ) : null}
 
-        <Card style={{ marginTop: space.lg, gap: space.md }}>
+        {/* The cog swaps the card's content: settings replace the logging controls while open */}
+        <Animated.View layout={LinearTransition.duration(220)} style={{ marginTop: space.lg }}>
+        <Card style={{ gap: space.md }}>
+          {/* What it's done with, and the cog that opens its settings */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: -space.xs }}>
+            <Text style={[font.small, { flex: 1 }]} numberOfLines={1}>
+              {exercise ? setupSummary(exercise) : ''}
+            </Text>
+            <Pressable
+              onPress={() => setSettingsOpen((o) => !o)}
+              hitSlop={10}
+              accessibilityLabel="Exercise settings"
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            >
+              <Ionicons name="settings-outline" size={20} color={settingsOpen ? colors.accent : colors.textFaint} />
+            </Pressable>
+          </View>
+          {settingsOpen && exercise ? (
+            <Animated.View key="settings" entering={FadeIn.duration(180)} style={{ paddingTop: space.xs }}>
+              <ExerciseSetupPanel exerciseId={exerciseId} exercise={exercise} onDone={onSettingsDone} />
+            </Animated.View>
+          ) : (
+          <Animated.View key="log" entering={FadeIn.duration(180)} style={{ gap: space.md }}>
           <View style={{ flexDirection: 'row', gap: space.md }}>
             <Stepper
               label={
@@ -296,7 +334,10 @@ export default function ExerciseLogScreen() {
           </View>
           {totalPreview ? <Text style={[font.small, { textAlign: 'center', marginTop: -space.xs }]}>{totalPreview}</Text> : null}
           <Button title={editingSetId ? 'Update set' : `Log set ${sets.length + 1}`} big onPress={logSet} />
+          </Animated.View>
+          )}
         </Card>
+        </Animated.View>
 
         {/* Sets are saved as you log them; this makes "done with this exercise" an explicit step, and
             moves its card into Finished on the workout overview (going back without it doesn't) */}

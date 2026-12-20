@@ -16,12 +16,12 @@ import { formatDayMonth, formatLoad, formatWeight } from './format';
  */
 
 export const EQUIPMENT: { value: Equipment; label: string; hint: string }[] = [
-  { value: 'barbell', label: 'Barbell', hint: 'Type the plates on one side' },
-  { value: 'fixed_barbell', label: 'Fixed / EZ bar', hint: 'Type the total, bar included' },
-  { value: 'dumbbells', label: 'Dumbbells', hint: 'Type one dumbbell of the pair' },
-  { value: 'dumbbell', label: 'One dumbbell', hint: 'One dumbbell in both hands; type its weight' },
-  { value: 'machine', label: 'Machine / cable', hint: 'Type the total on the stack, or the level' },
-  { value: 'bodyweight', label: 'Bodyweight', hint: 'Type added weight (negative for assistance)' },
+  { value: 'barbell', label: 'Barbell', hint: 'Enter the weight on one side of the bar. The bar weight, if set, is added for the total.' },
+  { value: 'fixed_barbell', label: 'Fixed / Raw', hint: 'Enter the full weight. Use it for fixed and EZ bars, or when you add up the total yourself.' },
+  { value: 'dumbbells', label: 'Dumbbells', hint: 'Enter the weight of one dumbbell, not the pair.' },
+  { value: 'dumbbell', label: 'One dumbbell', hint: 'Enter the weight of the dumbbell you hold.' },
+  { value: 'machine', label: 'Machine / cable', hint: 'Enter the weight shown on the stack, or the level.' },
+  { value: 'bodyweight', label: 'Bodyweight', hint: 'Enter any extra weight you add. Use a negative number for assistance.' },
 ];
 
 export const equipmentLabel = (e: Equipment | null) => EQUIPMENT.find((x) => x.value === e)?.label ?? null;

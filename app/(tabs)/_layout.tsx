@@ -6,9 +6,10 @@ import { useTheme } from '../../src/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
+// Tab colours always come from the theme as strings; ColorValue also allows numbers, which Ionicons rejects.
 const icon =
   (name: IconName) =>
-  ({ color, size }: { color: ColorValue; size: number }) => <Ionicons name={name} color={color} size={size} />;
+  ({ color, size }: { color: ColorValue; size: number }) => <Ionicons name={name} color={color as string} size={size} />;
 
 /** Settings entry: a plain dim gear, same colour as the inactive tab icons, so it doesn't compete with the content. */
 function SettingsButton() {

@@ -15,13 +15,12 @@ import {
   listWorkoutExercises,
   previousSets,
   arrangeWorkoutExercises,
-  setExerciseLoadType,
 } from '../../src/db/repo';
 import { ElapsedTime } from '../../src/components/ElapsedTime';
 import { RestTimerBar } from '../../src/components/RestTimer';
 import { WorkoutNotes } from '../../src/components/WorkoutNotes';
 import { describeHit, mainHit, recordsForWorkouts, type PrHit } from '../../src/lib/records';
-import type { LoadType, Workout, WorkoutExercise, WorkoutSet } from '../../src/db/types';
+import type { Workout, WorkoutExercise, WorkoutSet } from '../../src/db/types';
 import { ExercisePicker } from '../../src/components/ExercisePicker';
 import { Button, Card, Empty, Loading, SectionTitle } from '../../src/components/ui';
 import {
@@ -31,7 +30,7 @@ import {
   formatTime,
   formatVolume,
 } from '../../src/lib/format';
-import { formatSessionSummary, formatSet, formatTotal, unitOptions } from '../../src/lib/load';
+import { formatSessionSummary, formatSet, formatTotal } from '../../src/lib/load';
 import { prefs } from '../../src/lib/prefs';
 import { radius, space, useTheme } from '../../src/theme';
 import { KeyboardScrollView } from '../../src/components/KeyboardScrollView';
@@ -78,8 +77,8 @@ type OverviewItem = ({ kind: 'exercise' } & OverviewRow) | { kind: 'divider'; id
 const DIVIDER: OverviewItem = { kind: 'divider', id: '__finished__' };
 
 /**
- * The exercises in a workout. Each row shows sets done, last time, and a KG | LVL | BW switch;
- * tapping a row opens that exercise's logging screen (app/log/...). Holding a row picks it up to
+ * The exercises in a workout. Each row shows sets done and last time (unit and equipment are set
+ * from the cog on the logging screen); tapping a row opens that exercise's logging screen (app/log/...). Holding a row picks it up to
  * reorder (react-native-sortables). Only this workout's order changes, never the routine's
  * (arrangeWorkoutExercises); the routine is reordered in the routine editor. For a workout in
  * progress it has a live timer, the rest bar and Finish/Discard, and going back asks whether to discard it. For a finished
@@ -174,11 +173,6 @@ function WorkoutOverview({
     if (leaving) router.back();
   }, [leaving]);
 
-  const setUnit = async (exerciseId: string, lt: LoadType) => {
-    await setExerciseLoadType(db, exerciseId, lt);
-    load();
-  };
-
   const openExercise = (exerciseId: string) => router.push(`/log/${workout.id}/${exerciseId}`);
 
   const finish = () => {
@@ -258,7 +252,6 @@ function WorkoutOverview({
                   row={item}
                   finished={item.finished_at != null}
                   onOpen={() => openExercise(item.exercise_id)}
-                  onUnit={(lt) => setUnit(item.exercise_id, lt)}
                 />
               </Sortable.Handle>
             )
@@ -312,7 +305,7 @@ function WorkoutOverview({
 }
 
 /** One exercise on the workout overview. Finished ones are dimmed but work the same. */
-function ExerciseCard(props: { row: OverviewRow; finished: boolean; onOpen: () => void; onUnit: (lt: LoadType) => void }) {
+function ExerciseCard(props: { row: OverviewRow; finished: boolean; onOpen: () => void }) {
   const { colors, font } = useTheme();
   const { row: e, finished } = props;
   const tint = finished ? colors.textDim : colors.accent;
@@ -343,10 +336,6 @@ function ExerciseCard(props: { row: OverviewRow; finished: boolean; onOpen: () =
         <Text style={[font.dim, { flex: 1, fontSize: 13 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
           {e.last?.sets.length ? `Last: ${formatSessionSummary(e.last.started_at, e.last.sets, e.load_type)}` : 'First time'}
         </Text>
-        {/* The equipment decides the unit; only machines (and exercises without equipment) can switch */}
-        {unitOptions(e.equipment).length > 1 ? (
-          <UnitToggle value={e.load_type} options={unitOptions(e.equipment)} onChange={props.onUnit} />
-        ) : null}
         <Text style={{ color: colors.textFaint, fontSize: 22, marginTop: -2 }}>›</Text>
       </View>
     </Pressable>
@@ -366,48 +355,6 @@ function FinishedDivider({ count }: { count: number }) {
       {count === 0 ? (
         <Text style={[font.small, { textAlign: 'center' }]}>Tap Finish exercise, or drag an exercise below this line</Text>
       ) : null}
-    </View>
-  );
-}
-
-/** Compact KG | LVL | BW switch for an exercise row. Sets keep the unit they were logged in. */
-function UnitToggle(props: { value: LoadType; options: LoadType[]; onChange: (v: LoadType) => void }) {
-  const { colors } = useTheme();
-  const LABEL: Record<LoadType, string> = { weight: 'KG', level: 'LVL', bodyweight: 'BW' };
-  const options = props.options.map((value) => ({ value, label: LABEL[value] }));
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        borderRadius: radius.sm,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surfaceAlt,
-        padding: 2,
-      }}
-    >
-      {options.map((o) => {
-        const active = o.value === props.value;
-        return (
-          <Pressable
-            key={o.value}
-            onPress={() => !active && props.onChange(o.value)}
-            hitSlop={6}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: active }}
-            style={{
-              paddingHorizontal: 10,
-              paddingVertical: 5,
-              borderRadius: radius.sm - 2,
-              backgroundColor: active ? colors.accent : 'transparent',
-            }}
-          >
-            <Text style={{ color: active ? colors.accentText : colors.textDim, fontWeight: '800', fontSize: 12 }}>
-              {o.label}
-            </Text>
-          </Pressable>
-        );
-      })}
     </View>
   );
 }

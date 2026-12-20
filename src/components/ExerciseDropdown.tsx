@@ -55,7 +55,7 @@ export function ExerciseDropdown(props: {
   embedded?: boolean;
 }) {
   const { colors, font } = useTheme();
-  const anchorRef = useRef<View>(null);
+  const anchorRef = useRef<React.ComponentRef<typeof View>>(null);
   // Non-null while the overlay is shown (including during the close animation)
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [query, setQuery] = useState('');

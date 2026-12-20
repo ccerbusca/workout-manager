@@ -257,6 +257,48 @@ export async function getExerciseMuscleGroupIds(db: SQLiteDatabase, exerciseId: 
   return rows.map((r) => r.muscle_group_id);
 }
 
+/** Writes an exercise's setup (and the unit it implies); see setExerciseSetup. Runs inside the caller's transaction. */
+async function writeSetup(
+  db: SQLiteDatabase,
+  id: string,
+  setup: ExerciseSetup,
+  t: number,
+  applyToLoggedSets: boolean,
+  unit?: LoadType,
+): Promise<void> {
+  const cur = await db.getFirstAsync<{ load_type: LoadType }>('SELECT load_type FROM exercises WHERE id = ?', id);
+  const barWeight = setup.equipment === 'barbell' ? setup.bar_weight : null;
+  await db.runAsync(
+    'UPDATE exercises SET equipment = ?, unilateral = ?, bar_weight = ?, load_type = ?, updated_at = ? WHERE id = ?',
+    setup.equipment, setup.unilateral ? 1 : 0, barWeight, unitForEquipment(setup.equipment, unit ?? cur?.load_type ?? 'weight'), t, id,
+  );
+  if (applyToLoggedSets) {
+    await db.runAsync(
+      `UPDATE workout_sets SET equipment = ?, bar_weight = ?, per_side = ?, updated_at = ?
+       WHERE exercise_id = ? AND deleted_at IS NULL`,
+      setup.equipment, barWeight, setup.unilateral ? 1 : 0, t, id,
+    );
+  }
+}
+
+/**
+ * Saves just the setup of an exercise (the logging screen's settings panel), leaving its name and
+ * muscle groups alone. `unit` picks kg or level for machines (or any unit when equipment isn't set);
+ * for other equipment the unit follows the equipment. Logged sets keep their setup unless
+ * `applyToLoggedSets`. Set units are never changed.
+ */
+export async function setExerciseSetup(
+  db: SQLiteDatabase,
+  id: string,
+  setup: ExerciseSetup,
+  unit: LoadType,
+  applyToLoggedSets = false,
+): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    await writeSetup(db, id, setup, now(), applyToLoggedSets, unit);
+  });
+}
+
 /**
  * Saves the edit form. The setup sets the unit too (unitForEquipment; a machine keeps kg or level).
  * Logged sets keep the setup they were logged with, unless `applyToLoggedSets`: then every set of
@@ -275,21 +317,7 @@ export async function updateExercise(
   const wanted = new Set(muscleGroupIds);
   await db.withTransactionAsync(async () => {
     await db.runAsync('UPDATE exercises SET name = ?, updated_at = ? WHERE id = ?', name.trim(), t, id);
-    if (setup) {
-      const cur = await db.getFirstAsync<{ load_type: LoadType }>('SELECT load_type FROM exercises WHERE id = ?', id);
-      const barWeight = setup.equipment === 'barbell' ? setup.bar_weight : null;
-      await db.runAsync(
-        'UPDATE exercises SET equipment = ?, unilateral = ?, bar_weight = ?, load_type = ?, updated_at = ? WHERE id = ?',
-        setup.equipment, setup.unilateral ? 1 : 0, barWeight, unitForEquipment(setup.equipment, cur?.load_type ?? 'weight'), t, id,
-      );
-      if (applyToLoggedSets) {
-        await db.runAsync(
-          `UPDATE workout_sets SET equipment = ?, bar_weight = ?, per_side = ?, updated_at = ?
-           WHERE exercise_id = ? AND deleted_at IS NULL`,
-          setup.equipment, barWeight, setup.unilateral ? 1 : 0, t, id,
-        );
-      }
-    }
+    if (setup) await writeSetup(db, id, setup, t, applyToLoggedSets);
     const links = await db.getAllAsync<{ id: string; muscle_group_id: string }>(
       'SELECT id, muscle_group_id FROM exercise_muscle_groups WHERE exercise_id = ? AND deleted_at IS NULL',
       id,

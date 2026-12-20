@@ -75,7 +75,7 @@ export default function ProgressScreen() {
     return () => clearTimeout(t);
   }, [requestedId, at]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const exerciseY = useRef<number | null>(null);
   const scrollPending = useRef(false);
   const scrollToExercise = () => {
