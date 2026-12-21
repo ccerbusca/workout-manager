@@ -2,12 +2,12 @@ import React, { useState } from 'react';
 import { Pressable, Switch, Text, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { exportBackup, importBackup } from '../src/db/repo';
 import { Dialog } from '../src/components/Dialog';
 import { KeyboardScrollView } from '../src/components/KeyboardScrollView';
 import { SectionTitle } from '../src/components/ui';
+import { UpdateSection } from '../src/components/UpdateSection';
 import { backupFileName, fromLocalIso, parseBackup } from '../src/lib/backup';
 import { pickTextFile, shareJsonFile } from '../src/lib/backupFiles';
 import { formatDayMonth, formatWeight, parseNumber } from '../src/lib/format';
@@ -235,9 +235,8 @@ export default function SettingsScreen() {
         (for example once a week) and save it to Drive or another safe place.
       </Text>
 
-      <Text style={[font.small, { textAlign: 'center', marginTop: space.xl * 2 }]}>
-        Workout Manager {Constants.expoConfig?.version ?? ''}
-      </Text>
+      <SectionTitle>App updates</SectionTitle>
+      <UpdateSection />
     </KeyboardScrollView>
   );
 }

@@ -60,4 +60,15 @@ export const prefs = {
     }
   },
   setCollapsedGroups: (names: string[]) => write('exercises.collapsedGroups', JSON.stringify(names)),
+
+  /** When the app last checked GitHub for a new version (epoch ms; 0 = never). */
+  getUpdateCheckedAt: (): number => {
+    const n = Number(read('updates.checkedAt'));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  },
+  setUpdateCheckedAt: (ms: number) => write('updates.checkedAt', String(ms)),
+
+  /** The newer version the last check found ("0.6.0"), or null; drives the dot on the Settings gear. */
+  getUpdateAvailable: (): string | null => read('updates.available') || null,
+  setUpdateAvailable: (v: string | null) => write('updates.available', v ?? ''),
 };

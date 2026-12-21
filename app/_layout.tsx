@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -9,6 +9,7 @@ import { ThemeProvider, useTheme } from '../src/theme';
 import { DialogHost } from '../src/components/Dialog';
 import { OverlayHost } from '../src/components/Overlay';
 import { RestTimerProvider } from '../src/lib/restTimer';
+import { checkInBackground, deleteDownloadedApks } from '../src/lib/updates';
 
 async function initDb(db: SQLiteDatabase) {
   await migrate(db);
@@ -33,6 +34,12 @@ export default function RootLayout() {
 /** Everything that reads the theme has to sit inside <ThemeProvider>, so it lives here. */
 function ThemedApp() {
   const { colors, dark } = useTheme();
+
+  // Updates: drop an APK left over from the last update, and check GitHub at most once a day
+  useEffect(() => {
+    deleteDownloadedApks();
+    checkInBackground();
+  }, []);
   // React Navigation keeps its own colours (screen background during transitions, etc.)
   const navigationTheme = useMemo(() => {
     const base = dark ? DarkTheme : DefaultTheme;

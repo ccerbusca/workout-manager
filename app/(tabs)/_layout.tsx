@@ -1,8 +1,9 @@
 import React from 'react';
 import { router, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, type ColorValue } from 'react-native';
+import { Pressable, View, type ColorValue } from 'react-native';
 import { useTheme } from '../../src/theme';
+import { useUpdateAvailable } from '../../src/lib/updates';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -11,17 +12,36 @@ const icon =
   (name: IconName) =>
   ({ color, size }: { color: ColorValue; size: number }) => <Ionicons name={name} color={color as string} size={size} />;
 
-/** Settings entry: a plain dim gear, same colour as the inactive tab icons, so it doesn't compete with the content. */
+/**
+ * Settings entry: a plain dim gear, same colour as the inactive tab icons, so it doesn't compete with
+ * the content. A small accent dot on it means a newer app version is out (lib/updates.ts).
+ */
 function SettingsButton() {
   const { colors } = useTheme();
+  const update = useUpdateAvailable();
   return (
     <Pressable
       onPress={() => router.push('/settings')}
       hitSlop={12}
-      accessibilityLabel="Settings"
+      accessibilityLabel={update ? `Settings, version ${update} available` : 'Settings'}
       style={({ pressed }) => ({ marginRight: 16, opacity: pressed ? 0.5 : 1 })}
     >
       <Ionicons name="settings-outline" size={20} color={colors.textFaint} />
+      {update ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: -2,
+            right: -3,
+            width: 8,
+            height: 8,
+            borderRadius: 4,
+            backgroundColor: colors.accent,
+            borderWidth: 1.5,
+            borderColor: colors.bg,
+          }}
+        />
+      ) : null}
     </Pressable>
   );
 }
