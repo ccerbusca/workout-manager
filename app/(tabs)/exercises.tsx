@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Dialog } from '../../src/components/Dialog';
 import { router, useFocusEffect } from 'expo-router';
@@ -21,7 +21,8 @@ import { Collapsible, ExpandChevron } from '../../src/components/Collapsible';
 import { ExerciseDetails } from '../../src/components/ExerciseDetails';
 import { MuscleGroupSelect } from '../../src/components/MuscleGroupSelect';
 import { Button, Card, Field, SectionTitle } from '../../src/components/ui';
-import { space, useTheme } from '../../src/theme';
+import { radius, space, useTheme } from '../../src/theme';
+import { searchExercises } from '../../src/lib/exerciseSearch';
 import { KeyboardScrollView } from '../../src/components/KeyboardScrollView';
 import { prefs } from '../../src/lib/prefs';
 
@@ -50,6 +51,9 @@ export default function ExercisesScreen() {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   // Muscle-group sections folded away (by name), remembered on the device
   const [collapsed, setCollapsed] = useState<string[]>(() => prefs.getCollapsedGroups());
+  // Search: while there's a query, one flat list of matches replaces the muscle-group sections
+  const [query, setQuery] = useState('');
+  const searching = query.trim() !== '';
 
   const toggleSection = (group: string) => {
     const closing = !collapsed.includes(group);
@@ -140,11 +144,80 @@ export default function ExercisesScreen() {
     return { groupNamesByExercise: names, sections: sorted };
   }, [items, links]);
 
+  // Name matches first, then muscle-group matches (same rules as the exercise picker), A–Z within each
+  const results = useMemo(
+    () => (searching ? searchExercises(items, groupNamesByExercise, query, null) : []),
+    [searching, items, groupNamesByExercise, query],
+  );
+
+  const renderCard = (e: Exercise, key: string) => (
+    <ExerciseCard
+      key={e.id}
+      cardKey={key}
+      exercise={e}
+      groupNames={groupNamesByExercise.get(e.id) ?? NO_GROUPS}
+      muscleGroups={muscleGroups}
+      expanded={expandedKey === key}
+      editing={editingKey === key}
+      reloadKey={items}
+      onToggle={toggle}
+      onStartEdit={startEdit}
+      onCancelEdit={cancelEdit}
+      onSaved={saved}
+      onDelete={remove}
+      onSeeProgress={seeProgress}
+      onCreateGroup={addMuscleGroup}
+    />
+  );
+
   return (
     <KeyboardScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xl * 2 }} keyboardShouldPersistTaps="handled">
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.sm,
+          backgroundColor: colors.surfaceAlt,
+          borderRadius: radius.md,
+          borderWidth: 1,
+          borderColor: colors.border,
+          paddingHorizontal: space.md,
+          marginBottom: space.md,
+        }}
+      >
+        <Ionicons name="search" size={18} color={colors.textFaint} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search exercises or muscles"
+          placeholderTextColor={colors.textFaint}
+          selectionColor={colors.accent}
+          autoCorrect={false}
+          returnKeyType="search"
+          accessibilityLabel="Search exercises"
+          style={[font.body, { flex: 1, paddingVertical: 10 }]}
+        />
+        {query !== '' ? (
+          <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityLabel="Clear search">
+            <Ionicons name="close-circle" size={18} color={colors.textFaint} />
+          </Pressable>
+        ) : null}
+      </View>
+
       <AddExerciseCard muscleGroups={muscleGroups} onCreateGroup={addMuscleGroup} onAdded={load} />
 
-      {sections.map(([g, list]) => (
+      {searching ? (
+        <View>
+          <SectionTitle>{results.length === 1 ? '1 result' : `${results.length} results`}</SectionTitle>
+          {results.length > 0 ? (
+            <View style={{ gap: space.sm }}>{results.map((e) => renderCard(e, `search|${e.id}`))}</View>
+          ) : (
+            <Text style={[font.dim, { textAlign: 'center', paddingVertical: space.lg }]}>No exercise matches "{query.trim()}"</Text>
+          )}
+        </View>
+      ) : null}
+
+      {searching ? null : sections.map(([g, list]) => (
         <View key={g}>
           <Pressable onPress={() => toggleSection(g)}>
             <SectionTitle
@@ -160,28 +233,7 @@ export default function ExercisesScreen() {
           </Pressable>
           <Collapsible open={!collapsed.includes(g)}>
             <View style={{ gap: space.sm }}>
-              {list.map((e) => {
-                const key = `${g}|${e.id}`;
-                return (
-                  <ExerciseCard
-                    key={e.id}
-                    cardKey={key}
-                    exercise={e}
-                    groupNames={groupNamesByExercise.get(e.id) ?? NO_GROUPS}
-                    muscleGroups={muscleGroups}
-                    expanded={expandedKey === key}
-                    editing={editingKey === key}
-                    reloadKey={items}
-                    onToggle={toggle}
-                    onStartEdit={startEdit}
-                    onCancelEdit={cancelEdit}
-                    onSaved={saved}
-                    onDelete={remove}
-                    onSeeProgress={seeProgress}
-                    onCreateGroup={addMuscleGroup}
-                  />
-                );
-              })}
+              {list.map((e) => renderCard(e, `${g}|${e.id}`))}
             </View>
           </Collapsible>
         </View>
@@ -296,7 +348,9 @@ const ExerciseCard = memo(function ExerciseCard(props: {
     if (!editName.trim()) return;
     const commit = async (applyToLoggedSets: boolean) => {
       await updateExercise(db, e.id, editName, editGroupIds, editSetup, applyToLoggedSets);
-      // The exercise may now be listed under other groups; keep it open under the first of them
+      // In search results the card stays where it is; in the sections the exercise may now be listed
+      // under other groups, so keep it open under the first of them
+      if (props.cardKey.startsWith('search|')) return props.onSaved(props.cardKey);
       const names = props.muscleGroups.filter((g) => editGroupIds.includes(g.id)).map((g) => g.name).sort(byName);
       props.onSaved(`${names[0] ?? OTHER}|${e.id}`);
     };
